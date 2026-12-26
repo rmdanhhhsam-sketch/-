@@ -1,0 +1,354 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user profile isolated under users/{userId}/private/profile",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "provider": {
+          "type": "string",
+          "enum": ["google", "linkedin"]
+        },
+        "photoUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "email", "displayName", "provider", "createdAt", "updatedAt"]
+    },
+    "LibrarySection": {
+      "title": "LibrarySection",
+      "description": "Custom organizational section (خانة) for grouping PDF books",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "color": {
+          "type": "string",
+          "maxLength": 7,
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "order": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "name", "description", "color", "order", "createdAt", "updatedAt"]
+    },
+    "Book": {
+      "title": "Book",
+      "description": "Uploaded PDF book metadata and reading status",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "author": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "fileName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "fileSizeBytes": {
+          "type": "number"
+        },
+        "pageCount": {
+          "type": "number"
+        },
+        "sectionIds": {
+          "type": "array",
+          "description": "Assigned organizational section IDs (max 10)"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["uploaded", "analyzing", "ready", "error"]
+        },
+        "readingProgress": {
+          "type": "number"
+        },
+        "extractedTextLength": {
+          "type": "number"
+        },
+        "chunkCount": {
+          "type": "number"
+        },
+        "aiExecutiveSummary": {
+          "type": "string",
+          "maxLength": 12000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "author",
+        "fileName",
+        "fileSizeBytes",
+        "pageCount",
+        "sectionIds",
+        "status",
+        "readingProgress",
+        "extractedTextLength",
+        "chunkCount",
+        "aiExecutiveSummary",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BookChunk": {
+      "title": "BookChunk",
+      "description": "Bounded slice of extracted PDF text for cross-device AI explanations",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "bookId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "chunkIndex": {
+          "type": "number"
+        },
+        "pageStart": {
+          "type": "number"
+        },
+        "pageEnd": {
+          "type": "number"
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "bookId", "chunkIndex", "pageStart", "pageEnd", "content", "createdAt"]
+    },
+    "BookModule": {
+      "title": "BookModule",
+      "description": "AI-structured explanation section (خانة شرح) or user study note",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "bookId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "moduleType": {
+          "type": "string",
+          "enum": ["summary", "concepts", "chapter", "formulas", "quiz", "checklist", "notes"]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "order": {
+          "type": "number"
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60000
+        },
+        "pageRange": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "bookId", "moduleType", "title", "order", "content", "pageRange", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Grounded AI Q&A conversation message tied to a specific book",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "bookId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user", "assistant"]
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "bookId", "role", "content", "createdAt"]
+    },
+    "LayeredDiagram": {
+      "title": "LayeredDiagram",
+      "description": "Editable layered SVG diagram linked to a book",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "bookId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "prompt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 600
+        },
+        "svgContent": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 150000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "bookId", "title", "prompt", "svgContent", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "UserProfile" },
+      "description": "Private authenticated user profile (email PII isolated to owner only)"
+    },
+    "/users/{userId}/sections/{sectionId}": {
+      "schema": { "$ref": "LibrarySection" },
+      "description": "User-defined library sections (خانات) for organizing books and PDFs"
+    },
+    "/users/{userId}/books/{bookId}": {
+      "schema": { "$ref": "Book" },
+      "description": "Private PDF book metadata records owned by userId"
+    },
+    "/users/{userId}/books/{bookId}/chunks/{chunkId}": {
+      "schema": { "$ref": "BookChunk" },
+      "description": "Extracted PDF text slices stored securely under parent book"
+    },
+    "/users/{userId}/books/{bookId}/modules/{moduleId}": {
+      "schema": { "$ref": "BookModule" },
+      "description": "AI-explained modular sections (summary, concepts, chapters, quiz, checklist, notes)"
+    },
+    "/users/{userId}/books/{bookId}/messages/{messageId}": {
+      "schema": { "$ref": "ChatMessage" },
+      "description": "Interactive Q&A tutor chat messages grounded in the book"
+    },
+    "/users/{userId}/books/{bookId}/diagrams/{diagramId}": {
+      "schema": { "$ref": "LayeredDiagram" },
+      "description": "Editable layered SVG diagrams generated for a book"
+    }
+  }
+}

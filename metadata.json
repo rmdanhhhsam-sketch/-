@@ -1,0 +1,6 @@
+{
+  "name": "مكتبة الباشمهندس حسام رمضان",
+  "description": "منصة رقمية مؤمنة لرفع وتنظيم الكتب وملفات PDF في خانات متعددة مع شرح احترافي بالذكاء الاصطناعي ومخططات توضيحية قابلة للتعديل.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

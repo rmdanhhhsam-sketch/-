@@ -1,0 +1,326 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Shared Security Primitives ----
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isSignedIn()
+        && request.auth.uid == userId
+        && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function bookExistsForUser(userId, bookId) {
+      return exists(/databases/$(database)/documents/users/$(userId)/books/$(bookId));
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    // ---- Entity Validation Blueprints (called on both create and update) ----
+    function isValidProfile(data, userId) {
+      return data.ownerId == userId
+        && isValidId(data.ownerId)
+        && isValidString(data.email, 3, 254)
+        && isValidString(data.displayName, 1, 120)
+        && data.provider in ['google', 'linkedin']
+        && (!('photoUrl' in data) || isValidString(data.photoUrl, 0, 500))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSection(data, userId) {
+      return data.ownerId == userId
+        && isValidId(data.ownerId)
+        && isValidString(data.name, 1, 80)
+        && isValidString(data.description, 0, 300)
+        && isValidString(data.color, 7, 7)
+        && data.color.matches('^#[0-9a-fA-F]{6}$')
+        && (data.order is int || data.order is float)
+        && data.order >= 0
+        && data.order <= 10000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBook(data, userId) {
+      return data.ownerId == userId
+        && isValidId(data.ownerId)
+        && isValidString(data.title, 1, 200)
+        && isValidString(data.author, 0, 120)
+        && isValidString(data.fileName, 1, 240)
+        && (data.fileSizeBytes is int || data.fileSizeBytes is float)
+        && data.fileSizeBytes > 0
+        && data.fileSizeBytes <= 52428800
+        && (data.pageCount is int || data.pageCount is float)
+        && data.pageCount >= 1
+        && data.pageCount <= 5000
+        && data.sectionIds is list
+        && data.sectionIds.size() <= 10
+        && (data.sectionIds.size() == 0 || (data.sectionIds[0] is string && data.sectionIds[0].size() <= 128))
+        && data.status in ['uploaded', 'analyzing', 'ready', 'error']
+        && (data.readingProgress is int || data.readingProgress is float)
+        && data.readingProgress >= 0
+        && data.readingProgress <= 100
+        && (data.extractedTextLength is int || data.extractedTextLength is float)
+        && data.extractedTextLength >= 0
+        && data.extractedTextLength <= 20000000
+        && (data.chunkCount is int || data.chunkCount is float)
+        && data.chunkCount >= 0
+        && data.chunkCount <= 500
+        && isValidString(data.aiExecutiveSummary, 0, 12000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChunk(data, userId, bookId) {
+      return data.ownerId == userId
+        && data.bookId == bookId
+        && isValidId(data.ownerId)
+        && isValidId(data.bookId)
+        && (data.chunkIndex is int || data.chunkIndex is float)
+        && data.chunkIndex >= 0
+        && data.chunkIndex <= 500
+        && (data.pageStart is int || data.pageStart is float)
+        && data.pageStart >= 1
+        && data.pageStart <= 5000
+        && (data.pageEnd is int || data.pageEnd is float)
+        && data.pageEnd >= data.pageStart
+        && data.pageEnd <= 5000
+        && isValidString(data.content, 1, 80000)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidModule(data, userId, bookId) {
+      return data.ownerId == userId
+        && data.bookId == bookId
+        && isValidId(data.ownerId)
+        && isValidId(data.bookId)
+        && data.moduleType in ['summary', 'concepts', 'chapter', 'formulas', 'quiz', 'checklist', 'notes']
+        && isValidString(data.title, 1, 200)
+        && (data.order is int || data.order is float)
+        && data.order >= 0
+        && data.order <= 10000
+        && isValidString(data.content, 1, 60000)
+        && isValidString(data.pageRange, 0, 60)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMessage(data, userId, bookId) {
+      return data.ownerId == userId
+        && data.bookId == bookId
+        && isValidId(data.ownerId)
+        && isValidId(data.bookId)
+        && data.role in ['user', 'assistant']
+        && isValidString(data.content, 1, 30000)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidDiagram(data, userId, bookId) {
+      return data.ownerId == userId
+        && data.bookId == bookId
+        && isValidId(data.ownerId)
+        && isValidId(data.bookId)
+        && isValidString(data.title, 1, 160)
+        && isValidString(data.prompt, 1, 600)
+        && isValidString(data.svgContent, 1, 150000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // ---- Users Private Profile (PII Isolated) ----
+    match /users/{userId}/private/{docId} {
+      allow get: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(docId);
+      allow list: if false;
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidId(docId)
+        && docId == 'profile'
+        && isValidProfile(incoming(), userId)
+        && incoming().keys().hasAll(['ownerId', 'email', 'displayName', 'provider', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['ownerId', 'email', 'displayName', 'provider', 'photoUrl', 'createdAt', 'updatedAt'])
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(userId)
+        && isValidProfile(incoming(), userId)
+        && isValidId(userId)
+        && isValidId(docId)
+        && docId == 'profile'
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'email', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // ---- Organizational Sections (خانات) ----
+    match /users/{userId}/sections/{sectionId} {
+      allow get: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(sectionId);
+      allow list: if isVerifiedOwner(userId) && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidId(sectionId)
+        && isValidSection(incoming(), userId)
+        && incoming().keys().hasAll(['ownerId', 'name', 'description', 'color', 'order', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['ownerId', 'name', 'description', 'color', 'order', 'createdAt', 'updatedAt'])
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(userId)
+        && isValidSection(incoming(), userId)
+        && isValidId(userId)
+        && isValidId(sectionId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'color', 'order', 'updatedAt']);
+      allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(sectionId);
+    }
+
+    // ---- Books & PDFs ----
+    match /users/{userId}/books/{bookId} {
+      allow get: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(bookId);
+      allow list: if isVerifiedOwner(userId) && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidId(bookId)
+        && isValidBook(incoming(), userId)
+        && incoming().keys().hasAll([
+          'ownerId', 'title', 'author', 'fileName', 'fileSizeBytes', 'pageCount',
+          'sectionIds', 'status', 'readingProgress', 'extractedTextLength',
+          'chunkCount', 'aiExecutiveSummary', 'createdAt', 'updatedAt'
+        ])
+        && incoming().keys().hasOnly([
+          'ownerId', 'title', 'author', 'fileName', 'fileSizeBytes', 'pageCount',
+          'sectionIds', 'status', 'readingProgress', 'extractedTextLength',
+          'chunkCount', 'aiExecutiveSummary', 'createdAt', 'updatedAt'
+        ])
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(userId)
+        && isValidBook(incoming(), userId)
+        && isValidId(userId)
+        && isValidId(bookId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'author', 'sectionIds', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['readingProgress', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['status', 'aiExecutiveSummary', 'extractedTextLength', 'chunkCount', 'pageCount', 'updatedAt'])
+        );
+      allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(bookId);
+
+      // Extracted PDF text chunks
+      match /chunks/{chunkId} {
+        allow get: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(bookId) && isValidId(chunkId);
+        allow list: if isVerifiedOwner(userId) && resource.data.ownerId == request.auth.uid && resource.data.bookId == bookId;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(bookId)
+          && isValidId(chunkId)
+          && isValidChunk(incoming(), userId, bookId)
+          && incoming().keys().hasAll(['ownerId', 'bookId', 'chunkIndex', 'pageStart', 'pageEnd', 'content', 'createdAt'])
+          && incoming().keys().hasOnly(['ownerId', 'bookId', 'chunkIndex', 'pageStart', 'pageEnd', 'content', 'createdAt'])
+          && incoming().createdAt == request.time
+          && bookExistsForUser(userId, bookId);
+        allow update: if false;
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(bookId) && isValidId(chunkId);
+      }
+
+      // AI-organized modules (خانات الشرح) & user notes
+      match /modules/{moduleId} {
+        allow get: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(bookId) && isValidId(moduleId);
+        allow list: if isVerifiedOwner(userId) && resource.data.ownerId == request.auth.uid && resource.data.bookId == bookId;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(bookId)
+          && isValidId(moduleId)
+          && isValidModule(incoming(), userId, bookId)
+          && incoming().keys().hasAll(['ownerId', 'bookId', 'moduleType', 'title', 'order', 'content', 'pageRange', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'bookId', 'moduleType', 'title', 'order', 'content', 'pageRange', 'createdAt', 'updatedAt'])
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && bookExistsForUser(userId, bookId);
+        allow update: if isVerifiedOwner(userId)
+          && isValidModule(incoming(), userId, bookId)
+          && isValidId(userId)
+          && isValidId(bookId)
+          && isValidId(moduleId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().bookId == existing().bookId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'content', 'order', 'pageRange', 'updatedAt']);
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(bookId) && isValidId(moduleId);
+      }
+
+      // Grounded AI Q&A messages
+      match /messages/{messageId} {
+        allow get: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(bookId) && isValidId(messageId);
+        allow list: if isVerifiedOwner(userId) && resource.data.ownerId == request.auth.uid && resource.data.bookId == bookId;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(bookId)
+          && isValidId(messageId)
+          && isValidMessage(incoming(), userId, bookId)
+          && incoming().keys().hasAll(['ownerId', 'bookId', 'role', 'content', 'createdAt'])
+          && incoming().keys().hasOnly(['ownerId', 'bookId', 'role', 'content', 'createdAt'])
+          && incoming().createdAt == request.time
+          && bookExistsForUser(userId, bookId);
+        allow update: if false;
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(bookId) && isValidId(messageId);
+      }
+
+      // Editable Layered SVG diagrams
+      match /diagrams/{diagramId} {
+        allow get: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(bookId) && isValidId(diagramId);
+        allow list: if isVerifiedOwner(userId) && resource.data.ownerId == request.auth.uid && resource.data.bookId == bookId;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(bookId)
+          && isValidId(diagramId)
+          && isValidDiagram(incoming(), userId, bookId)
+          && incoming().keys().hasAll(['ownerId', 'bookId', 'title', 'prompt', 'svgContent', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'bookId', 'title', 'prompt', 'svgContent', 'createdAt', 'updatedAt'])
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && bookExistsForUser(userId, bookId);
+        allow update: if isVerifiedOwner(userId)
+          && isValidDiagram(incoming(), userId, bookId)
+          && isValidId(userId)
+          && isValidId(bookId)
+          && isValidId(diagramId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().bookId == existing().bookId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'svgContent', 'updatedAt']);
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(bookId) && isValidId(diagramId);
+      }
+    }
+  }
+}
